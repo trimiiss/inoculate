@@ -109,13 +109,15 @@ class Guard:
         *,
         risk: str = "high",
         sensitive_args: dict[str, str] | None = None,
+        task: Task | None = None,
     ) -> Decision:
         """Ask the firewall about one call. Never raises: a failure becomes a decision too.
 
-        Outside of `task()` the firewall only sees the call itself, so it can apply its fixed
-        rules but cannot tell where the arguments came from or what the user wanted.
+        Without a `task`, the one that `with guard.task()` has opened counts. Outside of it the
+        firewall only sees the call itself, so it can apply its fixed rules but cannot tell where
+        the arguments came from or what the user wanted.
         """
-        task = _current_task.get() or Task("")
+        task = task or _current_task.get() or Task("")
         body = {
             "tool": tool,
             "args": args,

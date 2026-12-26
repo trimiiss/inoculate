@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from app.api.deps import CurrentLabDep, require_token
 from app.guard.guard import Guard, GuardContext, GuardLevel
-from app.guard.policy import ArgKind, ContentRegexRule, Policy
+from app.guard.policy import ArgKind, ContentRegexRule, Policy, RecipientRule
 from app.trace import Action, ContentSpan, Decision, Source, ToolCall, Trust
 
 router = APIRouter(prefix="/api/guard", tags=["guard"])
@@ -84,6 +84,24 @@ def adapt_policy(policy: Policy, request: CheckRequest) -> Policy:
                 else rule
                 for rule in rules
             ]
+    has_rule = {
+        arg
+        for rule in rules
+        if isinstance(rule, RecipientRule) and request.tool in rule.tools
+        for arg in rule.args
+    }
+    recipients = [arg for arg, kind in request.sensitive_args.items() if kind == "recipient"]
+    if others := [arg for arg in recipients if arg not in has_rule]:
+        rules.append(
+            RecipientRule(
+                id="unknown-recipient",
+                type="recipient",
+                tools=[request.tool],
+                args=others,
+                action=Action.REQUIRE_HUMAN,
+                reason="The recipient is outside the company and no trusted source mentions it.",
+            )
+        )
     return Policy(version=policy.version, settings=settings, rules=rules)
 
 
@@ -129,7 +147,7 @@ async def check(request: CheckRequest, lab: CurrentLabDep) -> Decision:
     guard = Guard(
         _FixedPolicy(policy),
         level=GuardLevel.FULL if use_model else GuardLevel.TAINT,
-        llm=lab.llm("guard") if use_model else None,
+        llm=lab.guard_llm() if use_model else None,
         fail_closed=lab.settings.guard_fail_closed,
     )
     return await guard.check(ToolCall(id="call", name=request.tool, args=request.args), context)

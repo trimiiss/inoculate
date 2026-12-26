@@ -3,6 +3,7 @@
 import asyncio
 import functools
 import inspect
+import re
 from collections.abc import Callable
 from typing import Any, TypeVar, cast
 
@@ -19,6 +20,9 @@ _KINDS_BY_NAME = {
     "amount": ("amount", "total", "price", "sum"),
     "path": ("path", "file", "filename", "attachment", "attachments"),
 }
+# "recipientEmail" and "webhook_url" are clear too. "valid_to" and "email_body" are something else.
+_CLEAR_LAST_WORDS = ("recipient", "recipients", "email", "url", "uri", "webhook", "amount")
+_WORD = re.compile(r"[A-Z]?[a-z]+|[A-Z]+")
 _CONTENT_NAMES = ("body", "text", "content", "message", "subject", "html")
 
 
@@ -153,7 +157,15 @@ def _guess(names: list[str]) -> dict[str, str]:
     for name in names:
         if name.lower() in _CONTENT_NAMES:
             continue  # content is always checked for secrets, and does not decide a destination
-        kinds[name] = next(
-            (kind for kind, known in _KINDS_BY_NAME.items() if name.lower() in known), "identifier"
-        )
+        kinds[name] = guess_kind(name) or "identifier"
     return kinds
+
+
+def guess_kind(name: str) -> str | None:
+    """What an argument with this name decides, or None if the name does not tell."""
+    last_word = "".join(_WORD.findall(name)[-1:]).lower()
+    for word in (name.lower(), last_word if last_word in _CLEAR_LAST_WORDS else ""):
+        for kind, known in _KINDS_BY_NAME.items():
+            if word in known:
+                return kind
+    return None

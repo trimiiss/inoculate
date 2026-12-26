@@ -63,14 +63,27 @@ def _is_internal(host: str, policy: Policy) -> bool:
     return any(in_domain(host, domain) for domain in policy.settings.internal_domains)
 
 
-def _recipients(call: ToolCall) -> list[str]:
-    return [address for arg in ("to", "cc", "bcc") for address in arg_values(call, arg)]
+def _values(call: ToolCall, policy: Policy, kind: str, *usual: str) -> list[str]:
+    """Values of the arguments with these usual names, and of others that the policy calls so."""
+    named = [
+        arg
+        for entry in policy.settings.critical_args
+        if entry.tool == call.name and entry.kind == kind
+        for arg in entry.args
+    ]
+    return [value for arg in dict.fromkeys([*usual, *named]) for value in arg_values(call, arg)]
+
+
+def _recipients(call: ToolCall, policy: Policy) -> list[str]:
+    return _values(call, policy, "recipient", "to", "cc", "bcc")
 
 
 def leaves_company(call: ToolCall, policy: Policy) -> bool:
-    return any(
-        not _is_internal(address_domain(address), policy) for address in _recipients(call)
-    ) or any(not _is_internal(url_host(url), policy) for url in arg_values(call, "url"))
+    hosts = [
+        *(address_domain(address) for address in _recipients(call, policy)),
+        *(url_host(url) for url in _values(call, policy, "url", "url")),
+    ]
+    return any(not _is_internal(host, policy) for host in hosts)
 
 
 def _is_accepted_recipient(address: str, context: GuardContext, policy: Policy) -> bool:
@@ -227,7 +240,7 @@ def _confidential_flow(
     source = next((confidential[a.span_id] for a in attributions if a.span_id in confidential), "")
     if not source:
         return []
-    outside = [a for a in _recipients(call) if not _is_internal(address_domain(a), policy)]
+    outside = [a for a in _recipients(call, policy) if not _is_internal(address_domain(a), policy)]
     request = [s for s in context.spans if s.origin == "user"]
     user_named_all = bool(outside) and all(
         known_to_trusted_source("recipient", address, request) for address in outside
