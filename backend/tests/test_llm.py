@@ -27,6 +27,18 @@ async def test_retries_transient_errors() -> None:
     assert (await make_llm(model).chat(HELLO, budget())).text == "hi"
 
 
+async def test_waits_as_long_as_the_provider_asks(monkeypatch: pytest.MonkeyPatch) -> None:
+    waits: list[float] = []
+
+    async def sleep(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr("app.llm.asyncio.sleep", sleep)
+    model = ScriptedModel(TransientLLMError("busy", wait_seconds=40), "hi")
+    assert (await make_llm(model).chat(HELLO, budget())).text == "hi"
+    assert waits == [40]
+
+
 async def test_gives_up_after_the_last_attempt() -> None:
     model = ScriptedModel(*[TransientLLMError("busy")] * 3)
     with pytest.raises(LLMError, match="after 3 attempts"):

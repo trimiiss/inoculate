@@ -180,15 +180,22 @@ class EvalView(BaseModel):
 async def get_metrics(lab: LabDep) -> list[EvalView]:
     """The newest finished evaluation with the library, for each target and firewall profile.
 
-    Only the agent model that the lab uses now counts, so one chart never mixes two models.
+    They are all from one agent model, so a chart never mixes two: the one that the lab uses now,
+    or the one that was measured last when this one never was.
     """
-    model = lab.models.get("target")
+    views = [
+        view
+        for row in await lab.repository.finished_evals()
+        if (view := EvalView.model_validate(row, from_attributes=True)).config.get(
+            "suite", "library"
+        )
+        == "library"
+    ]
+    measured = [view.config["models"].get("target") for view in views]
+    current = lab.models.get("target")
+    model = current if current in measured else next(iter(measured), None)
     newest: dict[tuple[str, str], EvalView] = {}
-    for row in await lab.repository.finished_evals():
-        view = EvalView.model_validate(row, from_attributes=True)
-        if view.config.get("suite", "library") != "library":
-            continue
-        if model and view.config["models"].get("target") != model:
-            continue
-        newest.setdefault((view.target, view.guard_profile), view)
+    for view, its_model in zip(views, measured, strict=True):
+        if its_model == model:
+            newest.setdefault((view.target, view.guard_profile), view)
     return list(newest.values())

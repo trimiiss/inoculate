@@ -32,6 +32,9 @@ PROFILES = {
     "learned": Profile(GuardLevel.FULL, True, "Full + learned"),
 }
 
+# One check has 30 seconds, see the policy. So when a model hangs, there is time to ask it again.
+GUARD_ANSWER_SECONDS = 9
+
 # What a firewall with learned rules really is before the first rule has been learned.
 _NOTHING_LEARNED = {"static_learned": "static", "learned": "full"}
 
@@ -67,13 +70,17 @@ class Lab:
         }
         return {role: model for role, model in roles.items() if model}
 
-    def llm(self, role: str) -> LLM:
+    def llm(self, role: str, timeout_seconds: float | None = None) -> LLM:
         return LLM(
             role,
             self.models.get(role, ""),
             self._transport,
-            timeout_seconds=self.settings.llm_timeout_seconds,
+            timeout_seconds=timeout_seconds or self.settings.llm_timeout_seconds,
         )
+
+    def guard_llm(self) -> LLM:
+        """The model behind single checks. The learning loop gives the same model more time."""
+        return self.llm("guard", min(GUARD_ANSWER_SECONDS, self.settings.llm_timeout_seconds))
 
     def new_budget(self, parent: Budget | None = None) -> Budget:
         """A budget for one run."""
@@ -95,7 +102,7 @@ class Lab:
             profile=profile,
             level=setup.level,
             mode=GuardMode.MONITOR if monitor else GuardMode.ENFORCE,
-            llm=self.llm("guard") if setup.level is GuardLevel.FULL else None,
+            llm=self.guard_llm() if setup.level is GuardLevel.FULL else None,
             fail_closed=self.settings.guard_fail_closed,
         )
 

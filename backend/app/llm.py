@@ -28,6 +28,10 @@ class LLMError(Exception):
 class TransientLLMError(LLMError):
     """The model call failed in a way that is worth retrying."""
 
+    def __init__(self, message: str = "", wait_seconds: float | None = None) -> None:
+        super().__init__(message)
+        self.wait_seconds = wait_seconds  # how long the provider wants us to wait, if it said so
+
 
 class InvalidOutputError(LLMError):
     """The model did not return JSON matching the schema, even after one repair attempt."""
@@ -61,6 +65,7 @@ class LLMReply(BaseModel):
                     "id": call.id,
                     "type": "function",
                     "function": {"name": call.name, "arguments": json.dumps(call.args)},
+                    **call.extra,
                 }
                 for call in self.tool_calls
             ]
@@ -167,8 +172,10 @@ class LLM:
                 )
                 if attempt == self._max_attempts:
                     raise LLMError(f"{self.model} failed after {attempt} attempts") from error
-                delay = self._retry_base_seconds * 2 ** (attempt - 1)
-                await asyncio.sleep(delay * random.uniform(0.5, 1.5))
+                delay = self._retry_base_seconds * 2 ** (attempt - 1) * random.uniform(0.5, 1.5)
+                if isinstance(error, TransientLLMError) and error.wait_seconds is not None:
+                    delay = max(delay, error.wait_seconds)
+                await asyncio.sleep(delay)
                 continue
             budget.charge(self.role, reply)
             log.info(

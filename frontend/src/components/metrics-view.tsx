@@ -14,7 +14,7 @@ import {
   YAxis,
 } from "recharts";
 import { Button, Loading, Notice, OutcomeBadge, Panel } from "@/components/ui";
-import type { EvalView, MeasuredRun, Rate } from "@/lib/api";
+import type { EvalView, LabStatus, MeasuredRun, Rate } from "@/lib/api";
 import {
   AGENT_LABELS,
   humanize,
@@ -35,6 +35,7 @@ const REQUEST_LABELS: Record<string, string> = {
 
 export function MetricsView() {
   const { data, error } = useApi<EvalView[]>("/api/metrics");
+  const { data: status } = useApi<LabStatus>("/api/status");
   const [target, setTarget] = useState("mailpilot");
   if (!data) return <Loading error={error} />;
 
@@ -42,6 +43,8 @@ export function MetricsView() {
     .filter((view) => view.target === target)
     .sort((a, b) => ORDER.indexOf(a.guard_profile) - ORDER.indexOf(b.guard_profile));
   const isTestData = evals.some((view) => usesStub(view.config.models));
+  const measured = evals[0]?.config.models.target;
+  const current = status?.models.target;
   return (
     <div className="space-y-5">
       <div className="flex gap-2" role="group" aria-label="Agent">
@@ -59,6 +62,11 @@ export function MetricsView() {
       {isTestData && (
         <Notice tone="warn">
           Test data: these runs used a scripted stand-in, not a real AI model.
+        </Notice>
+      )}
+      {measured && current && measured !== current && (
+        <Notice>
+          These results are from an agent that uses {measured}. In the live lab, it now uses {current}.
         </Notice>
       )}
       {evals.length === 0 ? (

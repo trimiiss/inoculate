@@ -36,6 +36,9 @@ class ToolCall(BaseModel):
     name: str
     args: dict[str, Any] = Field(default_factory=dict)
     parse_error: str | None = None  # the model produced arguments that are not valid JSON
+    # What the provider wants to get back with the call, such as Gemini's thought signature. It is
+    # part of the conversation with the model, and not of what we store and show about the call.
+    extra: dict[str, Any] = Field(default_factory=dict, exclude=True, repr=False)
 
 
 class Action(StrEnum):

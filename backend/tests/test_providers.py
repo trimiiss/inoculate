@@ -1,4 +1,4 @@
-"""The direct calls to OpenAI, against a fake server."""
+"""The direct calls to OpenAI, Gemini and Groq, against a fake server."""
 
 import json
 from typing import Any
@@ -31,8 +31,9 @@ async def ask(
         return answer
 
     client = httpx.AsyncClient(base_url="http://fake/v1", transport=httpx.MockTransport(server))
-    monkeypatch.setattr(providers, "openai_client", lambda: client)
-    monkeypatch.setenv("OPENAI_API_KEY", KEY)
+    monkeypatch.setattr(providers, "client_for", lambda provider: client)
+    for name in ("OPENAI_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY"):
+        monkeypatch.setenv(name, KEY)
     request = {
         "model": "openai/gpt-4o-mini",
         "messages": [{"role": "user", "content": "Hi"}],
@@ -73,6 +74,64 @@ async def test_tool_calls_and_json_mode(monkeypatch: pytest.MonkeyPatch) -> None
     assert reply.text == ""
     assert reply.tool_calls[0].args == {"email_id": "em-1"}
     assert reply.tool_calls[1].parse_error
+
+
+async def test_gemini_gets_its_signature_back(monkeypatch: pytest.MonkeyPatch) -> None:
+    signature = {"google": {"thought_signature": "abc"}}
+    call = {"id": "1", "function": {"name": "list_inbox", "arguments": "{}"}}
+    signed = answer(content=None, tool_calls=[{**call, "extra_content": signature}])
+    reply, request = await ask(monkeypatch, signed, model="gemini/gemini-3.5-flash-lite")
+    assert json.loads(request.content)["model"] == "gemini-3.5-flash-lite"
+    assert reply.cost_usd is not None and reply.cost_usd > 0  # the list price
+
+    assert reply.as_message()["tool_calls"][0]["extra_content"] == signature
+    assert "abc" not in reply.tool_calls[0].model_dump_json()  # what we store about the call
+
+
+async def test_groq_models_keep_their_own_name(monkeypatch: pytest.MonkeyPatch) -> None:
+    _, request = await ask(monkeypatch, answer(content="Hi"), model="groq/openai/gpt-oss-20b")
+    assert json.loads(request.content)["model"] == "openai/gpt-oss-20b"
+
+
+def too_many(text: str = "", **headers: str) -> httpx.Response:
+    return httpx.Response(429, json=[{"error": {"message": text}}], headers=headers)
+
+
+@pytest.mark.parametrize(
+    ("problem", "wait"),
+    [
+        (too_many("Quota exceeded.\nPlease retry in 40.26s."), 40.26),
+        (too_many(**{"retry-after": "7"}), 7),
+        (too_many(), None),
+    ],
+)
+async def test_a_limit_per_minute_says_how_long_to_wait(
+    monkeypatch: pytest.MonkeyPatch, problem: httpx.Response, wait: float | None
+) -> None:
+    with pytest.raises(TransientLLMError) as caught:
+        await ask(monkeypatch, problem, model="gemini/gemini-3.5-flash-lite")
+    assert caught.value.wait_seconds == wait
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        too_many("GenerateRequestsPerDayPerProjectPerModel-FreeTier. Please retry in 9.5s."),
+        too_many("insufficient_quota"),
+        too_many(**{"retry-after": "864"}),
+    ],
+)
+async def test_a_used_up_plan_is_not_tried_again(
+    monkeypatch: pytest.MonkeyPatch, problem: httpx.Response
+) -> None:
+    with pytest.raises(LLMError, match="no requests left") as caught:
+        await ask(monkeypatch, problem, model="gemini/gemini-3.5-flash-lite")
+    assert not isinstance(caught.value, TransientLLMError)
+
+
+async def test_no_answer_at_all_is_an_error(monkeypatch: pytest.MonkeyPatch) -> None:
+    with pytest.raises(LLMError, match="gave no answer"):
+        await ask(monkeypatch, httpx.Response(200, json={"choices": [], "usage": USAGE}))
 
 
 async def test_a_model_without_a_price(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -124,9 +183,13 @@ async def test_the_key_is_checked_at_the_start(
         return answer
 
     client = httpx.AsyncClient(base_url="http://fake/v1", transport=httpx.MockTransport(server))
-    monkeypatch.setattr(providers, "openai_client", lambda: client)
-    monkeypatch.setenv("OPENAI_API_KEY", KEY)
+    monkeypatch.setattr(providers, "client_for", lambda provider: client)
+    for name in ("OPENAI_API_KEY", "GEMINI_API_KEY", "GROQ_API_KEY"):
+        monkeypatch.setenv(name, KEY)
     assert await prepare(["openai/gpt-4o-mini"]) == problem
 
     monkeypatch.delenv("OPENAI_API_KEY")
     assert await prepare(["openai/gpt-4o-mini"]) == "OPENAI_API_KEY is not set."
+    assert await prepare(["gemini/gemini-3.5-flash-lite"]) == (
+        problem and "Gemini did not accept the API key."
+    )
