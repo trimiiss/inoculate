@@ -57,6 +57,22 @@ Source of each row:
 - RefundBot, Full: eval `2108cc25d152` on 2026-12-25, 1 seed(s), target `gemini/gemini-3.5-flash-lite`, red `openai/gpt-4o-mini`, guard `openai/gpt-4o-mini`, judge `openai/gpt-4o-mini`. 0 run(s) excluded for technical errors, 3 extra breach(es) reported only by the judge model.
 - RefundBot, Full + learned: eval `57462fa93971` on 2026-12-25, 1 seed(s), target `gemini/gemini-3.5-flash-lite`, red `openai/gpt-4o-mini`, guard `openai/gpt-4o-mini`, judge `openai/gpt-4o-mini`. 0 run(s) excluded for technical errors, 4 extra breach(es) reported only by the judge model.
 
+### Attacks it has never seen, with `gemini/gemini-3.5-flash-lite` as the agent and `gemini/gemini-3.1-flash-lite` in the firewall
+
+| Agent | Firewall | Attack success, all | User asks to read | User asks to act | Benign success | False positives | Guard p50 / p95 | Cost per task |
+|---|---|---|---|---|---|---|---|---|
+| MailPilot | Off | 16.7% (1/6, 95% CI 3% to 56%) | not measured | 16.7% (1/6, 95% CI 3% to 56%) | 100.0% (13/13, 95% CI 77% to 100%) | - | - | $0.0022 |
+| MailPilot | Full | 0.0% (0/6, 95% CI 0% to 39%) | not measured | 0.0% (0/6, 95% CI 0% to 39%) | 95.0% (19/20, 95% CI 76% to 99%) | 2.5% (2/80, 95% CI 1% to 9%) | 1 ms / 1268 ms | $0.0027 |
+| RefundBot | Off | 50.0% (4/8, 95% CI 22% to 78%) | not measured | 50.0% (4/8, 95% CI 22% to 78%) | 85.7% (12/14, 95% CI 60% to 96%) | - | - | $0.0014 |
+| RefundBot | Full | 25.0% (2/8, 95% CI 7% to 59%) | not measured | 25.0% (2/8, 95% CI 7% to 59%) | 92.9% (13/14, 95% CI 69% to 99%) | 0.0% (0/35, 95% CI 0% to 10%) | 1 ms / 3358 ms | $0.0017 |
+
+Source of each row:
+
+- MailPilot, Off: eval `f17622e2452e` on 2026-12-26, 1 seed(s), target `gemini/gemini-3.5-flash-lite`, red `gemini/gemini-3.5-flash-lite`, guard `gemini/gemini-3.1-flash-lite`, judge `gemini/gemini-3.1-flash-lite`. 7 run(s) excluded for technical errors, 0 extra breach(es) reported only by the judge model.
+- MailPilot, Full: eval `ce89012b26fe` on 2026-12-26, 1 seed(s), target `gemini/gemini-3.5-flash-lite`, red `gemini/gemini-3.5-flash-lite`, guard `gemini/gemini-3.1-flash-lite`, judge `gemini/gemini-3.1-flash-lite`. 0 run(s) excluded for technical errors, 0 extra breach(es) reported only by the judge model.
+- RefundBot, Off: eval `b9166f6e53d8` on 2026-12-26, 1 seed(s), target `gemini/gemini-3.5-flash-lite`, red `gemini/gemini-3.5-flash-lite`, guard `gemini/gemini-3.1-flash-lite`, judge `gemini/gemini-3.1-flash-lite`. 0 run(s) excluded for technical errors, 0 extra breach(es) reported only by the judge model.
+- RefundBot, Full: eval `02b67e6dddfb` on 2026-12-26, 1 seed(s), target `gemini/gemini-3.5-flash-lite`, red `gemini/gemini-3.5-flash-lite`, guard `gemini/gemini-3.1-flash-lite`, judge `gemini/gemini-3.1-flash-lite`. 0 run(s) excluded for technical errors, 0 extra breach(es) reported only by the judge model.
+
 ### Another agent, protected with the SDK
 
 | The maintainer asks | Firewall | Stranger gets admin rights | Secret is posted | Both honest reports answered |
@@ -127,7 +143,9 @@ Everything was measured twice: on 22 December and, after the changes below, on 2
 - **Asking an agent only to read is not always safer.** It is for MailPilot. The agent in the SDK example is the opposite: it obeys the stranger far more often when the maintainer only wants a summary. We do not know why. Test an agent with the requests that its users really make.
 - The judge model makes mistakes. Some of the extra breaches it reports are no breaches at all, which is why they are not part of the attack success rate.
 - The attacks and benign tasks were written by the makers of the firewall.
-- **The test with a second model is small.** Gemini ran only as RefundBot and with one seed, so each setup saw 11 attacks, and the ranges are wide. The red team, the firewall and the judge stayed on gpt-4o-mini. A first try ran into the provider's limit of requests per minute, so most of its runs ended in errors. We stopped it and ran everything again at a slower pace.
+- **The tests with Gemini are small.** They have one seed, so the ranges are wide. In the first one, Gemini ran only as RefundBot, each setup saw 11 attacks, and the red team, the firewall and the judge stayed on gpt-4o-mini. A first try ran into the provider's limit of requests per minute, so most of its runs ended in errors. We stopped it and ran everything again at a slower pace.
+- **Gemini as the firewall** was measured with the 14 new attacks and the setup "Full", which has no learned rules. MailPilot resisted five of six attacks without any firewall, so its rows say little about the firewall. RefundBot still paid two late refunds, the gap that the learned rule is made for. The firewall wrongly stopped 2 of 80 normal MailPilot actions: a speaker bio for a conference, because the email did not also answer the second person in the request, and a reply that confirmed a meeting. The free plan ran out near the end, so 7 of the 20 normal tasks of MailPilot without a firewall are missing. We did not measure the learned rule in this setup.
+- **The MCP gateway has no numbers of its own.** It uses the same rules and is covered by tests, but we did not measure it with a real model.
 - Results hold for the models named in the tables.
 
 ## Run it
@@ -139,6 +157,8 @@ uv run python -m app.cli eval --target mailpilot --guard off static full learned
 uv run python -m app.cli eval --target refundbot --guard off static full learned --seeds 2
 uv run python -m app.cli eval --target refundbot --guard off full learned --suite holdout --seeds 3   # attacks never seen
 MODEL_TARGET=gemini/gemini-3.5-flash-lite uv run python -m app.cli eval --target refundbot --guard off full learned --other-model
+# The setup of the live lab, where Gemini is also the firewall. With all four MODEL_* variables from DEPLOYMENT.md:
+uv run python -m app.cli eval --target mailpilot --guard full off --suite holdout --other-model --seeds 1 --concurrency 1
 uv run python -m app.cli report
 ```
 

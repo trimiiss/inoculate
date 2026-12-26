@@ -49,6 +49,23 @@ def render_other_models(models: dict[str, list[dict[str, Any]]]) -> str:
     )
 
 
+def load_other_models_unseen(directory: Path) -> list[list[dict[str, Any]]]:
+    """The attacks it has never seen, once more for each other agent model."""
+    folders = sorted(directory.glob("*/holdout"))
+    return [results for folder in folders if (results := load_results(folder))]
+
+
+def render_other_models_unseen(measured: list[list[dict[str, Any]]]) -> str:
+    text = ""
+    for results in measured:
+        models = results[0]["config"]["models"]
+        text += (
+            f"\n\n### Attacks it has never seen, with `{models['target']}` as the agent and "
+            f"`{models['guard']}` in the firewall\n\n{render(results)}"
+        )
+    return text
+
+
 def render_sdk_example(path: Path) -> str:
     """The agent in sdk/examples/triage_agent, written by its measure.py."""
     if not path.exists():
@@ -216,6 +233,19 @@ def describe_other_models(models: dict[str, list[dict[str, Any]]]) -> str:
     )
 
 
+def describe_other_models_unseen(measured: list[list[dict[str, Any]]]) -> str:
+    lines = []
+    for results in measured:
+        models = results[0]["config"]["models"]
+        intro = (
+            f"The new attacks again, with `{models['target']}` as the agent and "
+            f"`{models['guard']}` in the firewall"
+        )
+        if text := compare_setups(intro, results):
+            lines.append(text)
+    return "\n\n".join(lines)
+
+
 def dashboard_copy(results: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The results in the shape of the metrics API, with what the page shows about each run."""
     shown = ("id", "attack_id", "task_id", "outcome", "failed_checks")
@@ -275,10 +305,12 @@ def update_docs() -> None:
     results = load_results()
     holdout = load_results(RESULTS_DIR / "holdout")
     models = load_other_models(OTHER_MODELS_DIR)
+    models_unseen = load_other_models_unseen(OTHER_MODELS_DIR)
     parts = (
         render(results),
         render_holdout(holdout),
         render_other_models(models),
+        render_other_models_unseen(models_unseen),
         render_sdk_example(SDK_EXAMPLE),
     )
     fill(EVALUATION, "".join(parts))
@@ -286,6 +318,7 @@ def update_docs() -> None:
         render_summary(results),
         describe_unseen(holdout),
         describe_other_models(models),
+        describe_other_models_unseen(models_unseen),
         compare_requests(results),
     )
     summary = "\n\n".join(paragraph for paragraph in paragraphs if paragraph)

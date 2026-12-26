@@ -12,13 +12,16 @@ from app.eval.report import (
     compare_requests,
     dashboard_copy,
     describe_other_models,
+    describe_other_models_unseen,
     describe_unseen,
     fill,
     load_other_models,
+    load_other_models_unseen,
     load_results,
     render,
     render_holdout,
     render_other_models,
+    render_other_models_unseen,
     render_sdk_example,
     render_summary,
     start_page_copy,
@@ -143,6 +146,23 @@ async def test_each_other_model_gets_its_own_table(lab: Lab, tmp_path: Path) -> 
     copy = start_page_copy([], models, tmp_path / "missing")
     assert [(view["model"], view["guard_profile"]) for view in copy["other_models"]] == measured
     assert copy["runs"] == run_count
+
+
+async def test_new_attacks_on_another_model_say_which_models_ran(
+    lab: Lab,  # noqa: F811
+    tmp_path: Path,
+) -> None:
+    assert render_other_models_unseen(load_other_models_unseen(tmp_path)) == ""
+    for profile in ("off", "full"):
+        row = await run_eval(
+            lab, "mailpilot", profile, seeds=1, max_cost_usd=1, limit=1, suite="holdout"
+        )
+        export_eval(row, await lab.repository.list_runs(eval_id=row.id), tmp_path / "one")
+    measured = load_other_models_unseen(tmp_path)
+    models = lab.models
+    for text in (render_other_models_unseen(measured), describe_other_models_unseen(measured)):
+        assert f"`{models['target']}` as the agent and `{models['guard']}` in the firewall" in text
+    assert load_other_models(tmp_path) == {}  # never mixed with the other attacks
 
 
 def test_the_sdk_example_counts_each_setup_apart(tmp_path: Path) -> None:

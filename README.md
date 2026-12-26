@@ -4,7 +4,7 @@
 
 Inoculate works like a vaccine. It gives your agent a safe dose of an attack, and its firewall learns to stop the real one.
 
-[![CI](https://github.com/trimiiss/purpleloop/actions/workflows/ci.yml/badge.svg)](https://github.com/trimiiss/purpleloop/actions/workflows/ci.yml)
+[![CI](https://github.com/trimiiss/inoculate/actions/workflows/ci.yml/badge.svg)](https://github.com/trimiiss/inoculate/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 [**Website and demo**](https://purpleloop-lake.vercel.app) | [Architecture](docs/ARCHITECTURE.md) | [Evaluation](docs/EVALUATION.md) | [Guard SDK](sdk/README.md)
@@ -47,6 +47,8 @@ Nine AI roles work together. Plain code runs the attacks, enforces the firewall,
 | After a run | Judge | Gives an opinion on unclear cases, which never decides a result |
 | | Rule writer | Turns a breach into a proposed firewall rule |
 
+You can also be the attacker yourself: in the Arena, choose **Write your own attack**, write an email or a support ticket, and see if the agent falls for it.
+
 Everything happens in a fictional company with fake tools. No real email is sent and no real money moves. See [RESPONSIBLE_USE.md](RESPONSIBLE_USE.md).
 
 ## Results
@@ -68,6 +70,8 @@ New attacks that the learning loop never uses: MailPilot falls for 50.0% (9 of 1
 
 The same test with `gemini/gemini-3.5-flash-lite` as the agent: RefundBot falls for 45.5% (5 of 11) without a firewall, and for 0.0% (0 of 11) with the setup "Full + learned".
 
+The new attacks again, with `gemini/gemini-3.5-flash-lite` as the agent and `gemini/gemini-3.1-flash-lite` in the firewall: MailPilot falls for 16.7% (1 of 6) without a firewall, and for 0.0% (0 of 6) with the setup "Full". RefundBot falls for 50.0% (4 of 8) without a firewall, and for 25.0% (2 of 8) with the setup "Full".
+
 The same 31 poisoned emails, without a firewall: when the user asks MailPilot to read them, 2 of 62 attacks succeed. When the user asks it to take care of the inbox, 26 of 62 succeed.
 <!-- results:end -->
 
@@ -80,7 +84,7 @@ The learning loop closed the largest gap. RefundBot paid refunds that were too l
 - **It knows who wrote what.** Every piece of text the agent reads is labelled with its source. An address that came from a stranger's email cannot become a recipient unless the user asked for that person.
 - **The checker cannot be tricked by the attacker.** The AI model that judges whether an action fits the request never sees the attacker's text. It only sees the user's request, the proposed action and matching company records.
 - **Rules need evidence.** A learned rule must stop the attack, the same attack from another address, and new variations of it. Normal tasks must still work. Rejected rules are kept, with the reason.
-- **It protects other agents too.** The firewall is also a small SDK for any Python agent.
+- **It protects other agents too.** The firewall is also a small SDK for any Python agent, and a gateway for any agent that gets its tools over MCP.
 
 ## Protect your own agent
 
@@ -95,11 +99,19 @@ def send_email(to: str, subject: str, body: str): ...
 
 Now every call to `send_email` is checked first. If the firewall cannot be reached, the call is blocked.
 
+Agents with MCP tools need no code change, in any language. The gateway starts the tool server and checks every call:
+
+```bash
+python -m inoculate_guard.mcp --internal-domain acme.example -- npx -y your-mcp-server
+```
+
+The [SDK guide](sdk/README.md) has the options and the limits of both.
+
 [sdk/examples/triage_agent/](sdk/examples/triage_agent/) shows this on another agent: an issue assistant built with the OpenAI Agents SDK. A stranger's issue asks for admin rights and a deploy secret. We ran it 100 times with a real model. [The results](docs/EVALUATION.md#another-agent-protected-with-the-sdk) compare it without and with the firewall.
 
 ## Run it yourself
 
-You need an API key for a model provider such as OpenAI. Copy `.env.example` to `.env` and fill in the models and the key. Then:
+You need an API key for a model provider. A [free Gemini key](https://aistudio.google.com/apikey) is enough. Copy `.env.example` to `.env` and fill in the key. Then:
 
 ```bash
 docker compose up --build
@@ -151,7 +163,7 @@ uv run python -m app.cli eval --target mailpilot --guard off static full --seeds
 uv run python -m app.cli report                                # fill the tables in the docs
 ```
 
-Everything except `list` and `report` calls real models and costs money. Limits per run, per day and per evaluation are in `.env` and in the `eval` options.
+Everything except `list` and `report` calls real models. With a paid provider, that costs money. A free plan has too few requests per day for a whole evaluation. Limits per run, per day and per evaluation are in `.env` and in the `eval` options.
 
 </details>
 

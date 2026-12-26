@@ -24,16 +24,21 @@ Create a web service on Render from the repository, with Docker as the runtime a
 |---|---|
 | `DATABASE_URL` | From step 1 |
 | `CORS_ORIGINS` | `["https://<your-dashboard>.vercel.app"]` |
-| `MODEL_TARGET`, `MODEL_RED`, `MODEL_GUARD`, `MODEL_JUDGE` | LiteLLM model names |
-| `OPENAI_API_KEY` | For another provider, use its own variable name |
-| `DAILY_MAX_COST_USD` | The most that all visitors together can spend in a day |
+| `MODEL_TARGET`, `MODEL_RED` | `gemini/gemini-3.5-flash-lite` |
+| `MODEL_GUARD`, `MODEL_JUDGE` | `gemini/gemini-3.1-flash-lite` |
+| `GEMINI_API_KEY` | A free key from [Google AI Studio](https://aistudio.google.com/apikey) |
+| `DAILY_MAX_COST_USD` | The most that all visitors together can use in a day, at list prices |
 | `API_TOKEN` | Leave empty to let every visitor start runs |
+
+Models from other providers work too, written as `provider/model` with the key under the provider's own variable name, for example `openai/gpt-4o-mini` and `OPENAI_API_KEY`. OpenAI, Gemini and Groq are called directly. All others go through LiteLLM, which makes the start slower.
+
+On Gemini's free plan, each model has its own limits: 15 requests per minute and 500 per day when we measured. So the firewall uses another model than the agent, and neither has to wait for the other. The limits count for the whole Google project, so tests on your own computer with the same key also use up the lab's requests. The day starts again at midnight Pacific time.
 
 The container updates the tables when it starts. If that fails, the old version stays online. Choose the region closest to your database.
 
 Supabase pauses a free project that nobody uses for about a week. A call to `/health` also reaches the database, so any scheduled call to it prevents that.
 
-Visitors who start runs spend your money. `DAILY_MAX_COST_USD` counts in the database, so all servers share it. It is checked before each model call, so calls that are already running can go a little over it. Also set a spending limit at the model provider. With `API_TOKEN` set, visitors without the token can still play recorded runs.
+With a paid model, visitors who start runs spend your money. `DAILY_MAX_COST_USD` counts in the database, so all servers share it. It is checked before each model call, so calls that are already running can go a little over it. Also set a spending limit at the model provider. With `API_TOKEN` set, visitors without the token can still play recorded runs.
 
 ## 3. Dashboard
 

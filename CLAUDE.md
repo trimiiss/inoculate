@@ -1,6 +1,6 @@
 # Inoculate — Attack-and-Defend Lab for AI Agents
 
-> Renamed from PurpleLoop on 23 Dec 2026. The GitHub repository, the Vercel site and the Render service still have the old name in their addresses.
+> Renamed from PurpleLoop on 23 Dec 2026. The GitHub repository followed on 26 Dec 2026. The Vercel site and the Render service still have the old name in their addresses.
 
 > Build spec for Claude Code. Read this whole file before writing any code.
 > Hackathon: **Zyrelyx Global AI Hackathon** (Devpost). Hard deadline: **31 Dec 2026, 15:15 UTC** (16:15 Kosovo time).

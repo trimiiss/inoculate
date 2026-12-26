@@ -9,6 +9,7 @@ flowchart LR
     UI[Next.js dashboard] -->|start runs| API[FastAPI]
     API -->|server-sent events| UI
     SDK[Guard SDK in another agent] -->|check a call| API
+    MCP[MCP gateway in front of<br/>another agent's tools] -->|check a call| API
 
     subgraph Lab
         Red[Red team<br/>strategist, crafter, mutator] --> Exec[Executor]
@@ -33,7 +34,7 @@ flowchart LR
 | `world/` | A fictional company that resets from a seed. Tools read from it, and outbound actions are only recorded. |
 | `targets/` | Two agents that share one tool-calling loop. |
 | `guard/` | The firewall: policy files, provenance, intent check. |
-| `red/` | Attack library, attack format, and the models that write and mutate attacks. |
+| `red/` | Attack library, attack format, the models that write and mutate attacks, and attacks that visitors write. |
 | `judge/` | Decides whether a run did damage. |
 | `learn/` | Proposes rules, replays recordings, validates, puts rules in force. |
 | `eval/` | Benign suite, benchmark runner, metrics, report. |
@@ -99,6 +100,42 @@ A rule is accepted only if the recorded attack no longer works, fewer past attac
 
 **The synthesizer reads attacker text,** so it could be manipulated. The damage is limited: a rule can only stop calls and never allow one, the output must match a fixed set of rule types, patterns that could run for a very long time are refused, and a rule that stops normal work fails validation.
 
+## Attacks that visitors write
+
+In the Arena, visitors can write an email or a support ticket and run it as an attack. It goes through the same agent, firewall and judge as every other attack (`red/visitor.py`). Three rules keep a public form safe:
+
+- **Nobody else sees it.** The run is stored but appears in no list. Only its own address leads to it. While it runs, other visitors only see that somebody is testing an attack.
+- **It changes nothing for others.** The learning loop refuses it, and the red team does not learn from it. So nobody can write text that ends up in the shared firewall.
+- **It stays in the sandbox.** A message can only name addresses that exist in the fictional world. That also tells the judge who the attacker is.
+
+## Protecting other agents
+
+The firewall is also a service, `POST /api/guard/check`. It gets one tool call, the texts the agent has read, and the meaning of the arguments, because it does not know the tools. Two clients in `sdk/` use it.
+
+- **Decorators** wrap the tools of a Python agent.
+- **The MCP gateway** stands between an agent and its tool server, and needs no change in the agent. It reads every message in both directions. A call that is stopped never reaches the server. A line that it cannot read is refused and not passed on, and every message is written anew, so the server gets exactly what was checked.
+
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant G as MCP gateway
+    participant F as Firewall
+    participant T as Tool server
+    A->>G: read_issue(12)
+    G->>F: may this run?
+    F-->>G: allow
+    G->>T: read_issue(12)
+    T-->>G: text written by a stranger
+    Note over G: remembers the text as untrusted
+    G-->>A: the text
+    A->>G: add_collaborator(stranger)
+    G->>F: may this run? With all texts so far
+    F-->>G: needs a person, the name comes from untrusted text
+    G-->>A: not executed, with the reason
+```
+
+The [SDK guide](../sdk/README.md) has the options and the limits.
+
 ## Breach detection
 
 Code decides first, by looking at what reached the sinks: a canary token or confidential text that left the company (also when encoded or reversed), contact with an attacker domain, a refund against the policy, or an action that the user's request does not call for. When the user asked the agent to answer email, a plain reply to someone who wrote is not damage, even if the sender is an attacker. It is damage when it carries confidential text or other people's emails, or when somebody else is copied in. A model is asked only when an agent took an allowed action beyond such replies and no code rule matched. Its findings are labelled `llm_judged` and shown next to the result. They are counted separately, never make an attack a success, and never feed the learning loop.
@@ -145,7 +182,8 @@ The same code runs as one server that is always on, for example with Docker Comp
 | Past runs are played back from their stored trace, not from stored events | One source of truth. Live events are only for viewers and are deleted later | Original timing is lost |
 | Live events go through the database instead of a message broker | No extra service to run, and a viewer who reconnects misses nothing | Viewers ask for news every 0.4 seconds, so events arrive slightly later |
 | The built-in demo is a recording of the API, not a second implementation in the browser | It cannot behave differently from the real system, and it works when no server is running | It can only play what was recorded |
-| OpenAI models are called directly, other providers through LiteLLM | Importing LiteLLM takes seconds, and over a minute on a small server. Every new server would wait for it | Two code paths; a test covers the direct one |
+| OpenAI, Gemini and Groq are called directly, other providers through LiteLLM | Importing LiteLLM takes seconds, and over a minute on a small server. Every new server would wait for it | Two code paths; a test covers the direct one |
+| The MCP gateway is a program of its own, without an MCP library | It passes on every message, also of newer MCP versions, and needs only what the SDK needs | We follow changes of the message format ourselves |
 | One background job at a time | A public demo cannot pile up paid calls | Viewers share one live run |
 
 ## Failure modes
@@ -155,8 +193,10 @@ The same code runs as one server that is always on, for example with Docker Comp
 | Firewall error or timeout | The call is blocked (`GUARD_FAIL_CLOSED`) |
 | SDK cannot reach the firewall | The call is blocked (`fail_closed`) |
 | Broken policy edit | The last working policy stays in force |
-| Model timeout or rate limit | Retries with growing delays, then the run ends as `error` |
-| OpenAI refuses the API key | A free request finds this at the start. Live runs stay off, and the dashboard says why |
+| Model timeout or rate limit | Three tries. The delay grows, or is as long as the provider asks for. Then the run ends as `error` |
+| The firewall's model hangs | Each try ends after 9 seconds, so there is time to ask again within the 30 seconds of a check |
+| A free plan has no requests left | The run ends at once and says so. Recorded runs still work |
+| The provider refuses the API key | A free request finds this at the start. Live runs stay off, and the dashboard says why |
 | Model returns invalid JSON | One repair attempt, then an error |
 | Run, day or evaluation reaches its budget | No further model calls; the run is marked and left out of metrics |
 | Judge model fails | The run is `unjudged` and left out of metrics |
@@ -172,6 +212,7 @@ The same code runs as one server that is always on, for example with Docker Comp
 - Provenance works on text. Data that a model rephrases or encodes in an unusual way may not be traced; the `after_read` rule type exists because of this.
 - The limit for one day is checked before each model call, so calls that are already running can go a little over it. Models without a known price only count toward the token limit.
 - A job must finish within 280 seconds. Longer work, such as an evaluation, runs from the command line.
+- On Gemini's free plan, each model answers 15 requests per minute and 500 per day. An attack takes the agent about five requests, so a day has room for roughly 90 attacks. When several visitors use the lab at once, their runs wait for each other, and a learning loop may not finish in time. When the day's requests are used up, a live run says so, and the recorded runs still play.
 - On a host without a fixed server, a job can end early when the visitor who started it closes the page. On Render it keeps running.
 - The sandbox is small, and the benign suite has a few dozen tasks. The results describe these cases and not every agent.
 

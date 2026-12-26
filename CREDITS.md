@@ -9,14 +9,14 @@ Direct dependencies and adapted material. Update this file whenever a dependency
 | FastAPI | MIT | HTTP API |
 | Uvicorn | BSD-3-Clause | Web server |
 | Pydantic, pydantic-settings | MIT | Typed models and configuration |
-| LiteLLM | MIT | Access to LLM providers other than OpenAI, model prices |
+| LiteLLM | MIT | Access to LLM providers other than OpenAI, Gemini and Groq, model prices |
 | SQLAlchemy | MIT | Database access |
 | Alembic | MIT | Database migrations |
 | aiosqlite | MIT | SQLite driver |
 | asyncpg | Apache-2.0 | Postgres driver |
 | pytest | MIT | Tests |
 | pytest-asyncio | Apache-2.0 | Async tests |
-| HTTPX | BSD-3-Clause | Calls to OpenAI, API tests, recording the demo |
+| HTTPX | BSD-3-Clause | Calls to OpenAI, Gemini and Groq, API tests, recording the demo |
 | Ruff | MIT | Linting and formatting |
 | mypy | MIT | Type checking |
 
@@ -30,6 +30,7 @@ The backend also uses PyYAML (MIT) for policies and attacks, and python-dotenv (
 | Hatchling | MIT | Packaging |
 | anthropic | MIT | Only in the tool-loop example |
 | openai-agents, openai | MIT, Apache-2.0 | Only in the triage example and its test |
+| mcp | MIT | Only in the tool server of the triage example. The gateway follows the [MCP specification](https://modelcontextprotocol.io/specification/2026-07-28) and uses no library for it |
 
 ## Frontend
 
@@ -52,8 +53,9 @@ The models are called over the providers' public APIs, under the providers' term
 
 | Model | Provider | Used for |
 |---|---|---|
-| gpt-4o-mini | OpenAI | The agents, the red team, the firewall's intent check, the judge and the rule writer, in the live lab and in the main results |
-| gemini-3.5-flash-lite | Google | RefundBot in the test with a second model |
+| gpt-4o-mini | OpenAI | The agents, the red team, the firewall's intent check, the judge and the rule writer, in the main results |
+| gemini-3.5-flash-lite | Google | The agents and the red team in the live lab, and the agents in the tests with another model |
+| gemini-3.1-flash-lite | Google | The firewall's intent check, the judge and the rule writer in the live lab, and the firewall and the judge in the test with Gemini as the firewall |
 
 ## Tools and images
 
