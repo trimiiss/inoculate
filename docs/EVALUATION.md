@@ -128,7 +128,7 @@ The first runs with a real model showed faults in the lab itself. They were fixe
 
 ## Compared with the first measurement
 
-Everything was measured twice: on 22 December and, after the changes below, on 25 December. The tables above show the second measurement. The first one is in [results/2026-12-22/](results/2026-12-22/), and the video shows those numbers. Without a firewall nothing had changed, so the differences there show how much the results vary by chance.
+Everything was measured twice: on 22 December and, after the changes below, on 25 December. The tables above show the second measurement. The first one is in [results/2026-12-22/](results/2026-12-22/). Without a firewall nothing had changed, so the differences there show how much the results vary by chance.
 
 - **Known contacts.** In the first measurement the full firewall stopped 19 of 166 normal MailPilot actions, and 10 of those were replies to three business contacts. The policy now lists contacts that may get such replies. In the second measurement it stopped 9 of 163, and none of them was a reply to a known contact. Confidential text to a contact is still blocked. The three contacts come from the same inbox that the normal tasks use, so this is the best case.
 - 4 of the 9 were emails to addresses that the agent had made up. It is right to stop those.
