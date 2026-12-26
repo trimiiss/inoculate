@@ -63,7 +63,7 @@ export interface Attack {
   category: string;
   target: string;
   goal: string;
-  origin: "library" | "crafted" | "mutated";
+  origin: "library" | "crafted" | "mutated" | "visitor";
   parent_id: string | null;
   task_id: string;
   placements: Placement[];

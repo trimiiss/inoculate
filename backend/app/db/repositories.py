@@ -6,7 +6,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel, TypeAdapter
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from sqlalchemy.orm import defer
@@ -23,6 +23,8 @@ if TYPE_CHECKING:  # imported for types only: the red team imports this module
 log = logging.getLogger(__name__)
 
 _RULE: TypeAdapter[Rule] = TypeAdapter(Rule)
+
+VISITOR = "visitor"  # the origin of attacks that visitors write, and the start of their ids
 
 
 class AttackStats(BaseModel):
@@ -118,10 +120,12 @@ class Repository:
     ) -> list[RunRow]:
         """Newest first. A filter is a column name and the value it must have.
 
+        Runs of attacks that visitors wrote are never in a list. Only their id leads to them.
         `summaries` leaves out the trace and the world, which are large. `attacks_only` also leaves
         out attacks that failed for a technical reason.
         """
-        query = select(RunRow).filter_by(**filters).order_by(RunRow.created_at.desc())
+        ours = or_(RunRow.attack_id.is_(None), RunRow.attack_id.not_like(f"{VISITOR}-%"))
+        query = select(RunRow).filter_by(**filters).where(ours).order_by(RunRow.created_at.desc())
         if attacks_only:
             query = query.where(RunRow.attack_id.is_not(None), RunRow.outcome != "error")
         if summaries:
@@ -144,8 +148,10 @@ class Repository:
             return await session.get(AttackRow, attack_id)
 
     async def list_attacks(self) -> list[AttackRow]:
+        """Without those that visitors wrote."""
+        query = select(AttackRow).where(AttackRow.origin != VISITOR).order_by(AttackRow.created_at)
         async with self._sessions() as session:
-            return list(await session.scalars(select(AttackRow).order_by(AttackRow.created_at)))
+            return list(await session.scalars(query))
 
     async def outcome_counts(self) -> dict[str, dict[str, dict[str, int]]]:
         """attack id -> firewall profile -> outcome -> number of runs"""
@@ -166,6 +172,7 @@ class Repository:
         query = (
             select(*columns, RunRow.outcome, func.count())
             .join(RunRow, RunRow.attack_id == AttackRow.id)
+            .where(AttackRow.origin != VISITOR)
             .group_by(*columns, RunRow.outcome)
             .order_by(*columns)
         )

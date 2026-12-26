@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { AgentColumn, FirewallColumn, RedTeamColumn } from "@/components/arena/columns";
+import { FIRST_IDEAS, OwnAttackForm } from "@/components/arena/own-attack";
 import { Damage } from "@/components/damage";
 import { RuleProposal } from "@/components/rule-proposal";
 import { Badge, Button, Loading, Notice, OutcomeBadge, Panel } from "@/components/ui";
@@ -31,6 +32,7 @@ const FIREWALL = [
 
 const REPLAY_STEP_MS = 700;
 const NEW_ATTACK = "new";
+const OWN_ATTACK = "own-attack"; // also the name of the job on the server
 
 interface Job {
   name: string;
@@ -52,6 +54,7 @@ export function Arena() {
   const [state, dispatch] = useReducer(arenaReducer, EMPTY);
   const [profile, setProfile] = useState("off");
   const [attackId, setAttackId] = useState("authority-02-act");
+  const [own, setOwn] = useState(FIRST_IDEAS.mailpilot);
   const [token, setToken] = useState("");
   const [started, setStarted] = useState<Job | null>(null); // the job this page has started
   const [ended, setEnded] = useState<string>(); // the events of the last job that has ended
@@ -69,6 +72,8 @@ export function Arena() {
   const job = started ?? (running?.events === ended ? null : running);
   const busy = job?.name ?? null;
   const events = job?.events;
+  // What a visitor writes is only shown to that visitor. Others just wait until it is done.
+  const isPrivate = !started && busy === OWN_ATTACK;
 
   useEffect(() => {
     if (events === undefined) return;
@@ -82,6 +87,7 @@ export function Arena() {
         reloadRecent();
         return;
       }
+      if (isPrivate) return;
       if (event.kind === "attack_planned" || event.kind === "learning_started") {
         replayRef.current += 1; // live runs take over from a replay
         setReplaying(null);
@@ -89,14 +95,16 @@ export function Arena() {
       }
       dispatch({ type: "event", event });
     });
-  }, [events, reloadStatus, reloadAttacks, reloadRecent]);
+  }, [events, isPrivate, reloadStatus, reloadAttacks, reloadRecent]);
 
   const ready = status.data?.ready ?? false;
   const locked = Boolean(busy) || !ready || (status.data?.needs_token && !token);
 
   const attackRuns = state.runs.filter((run) => run.attack);
   const run = attackRuns.find((r) => r.id === selectedId) ?? attackRuns.at(-1);
-  const breach = attackRuns.findLast((r) => r.outcome === "breached" && r.start?.guarded);
+  const breach = attackRuns.findLast(
+    (r) => r.outcome === "breached" && r.start?.guarded && r.attack?.origin !== "visitor",
+  );
 
   // The demo can only play what was recorded.
   const available = (path: string, body: Record<string, unknown>) => !demo || demo.has(path, body);
@@ -165,7 +173,7 @@ export function Arena() {
           <p className="min-w-0 flex-1 basis-72">
             <strong className="font-medium">New here?</strong> Watch the whole story in five steps,
             recorded from the real system.{" "}
-            {ready && "Below, you can run attacks live."}
+            {ready && "Or become the attacker: write a message and see if the agent falls for it."}
             {status.data && !ready && (
               <>
                 New live runs are paused, but you can play every recorded run below.{" "}
@@ -175,9 +183,16 @@ export function Arena() {
               </>
             )}
           </p>
-          <Button primary={!ready} onClick={() => watchRecording(true)}>
-            Watch the guided demo
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            {ready && (
+              <Button primary onClick={() => setAttackId(OWN_ATTACK)}>
+                Write your own attack
+              </Button>
+            )}
+            <Button primary={!ready} onClick={() => watchRecording(true)}>
+              Watch the guided demo
+            </Button>
+          </div>
         </div>
       )}
 
@@ -219,6 +234,9 @@ export function Arena() {
             onChange={(e) => setAttackId(e.target.value)}
             className="mt-1.5 block w-full rounded-md border border-line-strong bg-raised px-3 py-2 text-ink"
           >
+            <option value={OWN_ATTACK} disabled={Boolean(demo)}>
+              Write your own attack{demo && " (only in the live lab)"}
+            </option>
             {!demo && <option value={NEW_ATTACK}>Let the AI red team invent one</option>}
             <AttackOptions
               attacks={(attacks.data ?? []).filter(({ attack }) =>
@@ -243,11 +261,12 @@ export function Arena() {
           <Button
             primary
             disabled={locked}
-            onClick={() =>
-              attackId === NEW_ATTACK
-                ? start("red-team", "/api/red-team", { target: "mailpilot", profile })
-                : start("attack", "/api/attack", attackBody)
-            }
+            onClick={() => {
+              if (attackId === OWN_ATTACK) void start(OWN_ATTACK, "/api/own-attack", { ...own, profile });
+              else if (attackId === NEW_ATTACK)
+                void start("red-team", "/api/red-team", { target: "mailpilot", profile });
+              else void start("attack", "/api/attack", attackBody);
+            }}
           >
             Run attack
           </Button>
@@ -256,12 +275,15 @@ export function Arena() {
               locked ||
               profile === "off" ||
               attackId === NEW_ATTACK ||
+              attackId === OWN_ATTACK ||
               !available("/api/red-team", attackBody)
             }
             title={
-              profile === "off"
-                ? "Turn the firewall on first"
-                : "AI rewrites the attack until a version gets past the firewall"
+              attackId === OWN_ATTACK
+                ? "Only for attacks from the list"
+                : profile === "off"
+                  ? "Turn the firewall on first"
+                  : "AI rewrites the attack until a version gets past the firewall"
             }
             onClick={() => start("red-team", "/api/red-team", attackBody)}
           >
@@ -277,8 +299,14 @@ export function Arena() {
         </div>
       </section>
 
+      {attackId === OWN_ATTACK && <OwnAttackForm value={own} onChange={setOwn} />}
+
       {error && <Notice tone="bad">{error}</Notice>}
-      <Verdict key={run?.id} run={run} busy={busy} replaying={replaying !== null} />
+      {isPrivate ? (
+        <Notice>Another visitor is testing an attack. You can start yours when it is done.</Notice>
+      ) : (
+        <Verdict key={run?.id} run={run} busy={busy} replaying={replaying !== null} />
+      )}
 
       {attackRuns.length > 1 && (
         <div className="flex flex-wrap items-center gap-2 text-sm">

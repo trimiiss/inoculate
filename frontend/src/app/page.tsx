@@ -14,7 +14,7 @@ import {
   type Requests,
 } from "@/lib/story";
 
-const REPOSITORY = "https://github.com/trimiiss/purpleloop";
+const REPOSITORY = "https://github.com/trimiiss/inoculate";
 const FILES = `${REPOSITORY}/blob/HEAD`;
 
 const SECTIONS = {
@@ -177,6 +177,11 @@ export default function StartPage() {
                 the agent, the stranger gets at least one of them in {countOf(sdkExample.off)} runs
                 without the firewall, and in {countOf(sdkExample.on)} with it.
               </p>
+              <p>
+                Does your agent get its tools over MCP? Then no code changes at all. Our gateway goes in
+                front of the tool server and checks every call. It works with agents in any language,
+                and it needs no AI model.
+              </p>
               <p className="flex flex-wrap gap-x-6 gap-y-2">
                 <TextLink href={`${FILES}/sdk/README.md`}>Read the guide</TextLink>
                 <TextLink href={`${REPOSITORY}/tree/HEAD/sdk/examples/triage_agent`}>
@@ -184,7 +189,12 @@ export default function StartPage() {
                 </TextLink>
               </p>
             </div>
-            <Code>{SDK_EXAMPLE}</Code>
+            <div className="min-w-0 space-y-2 text-sm text-muted">
+              <p>A Python agent</p>
+              <Code>{SDK_EXAMPLE}</Code>
+              <p className="pt-4">Any agent with MCP tools</p>
+              <Code>{MCP_EXAMPLE}</Code>
+            </div>
           </div>
         </Section>
 
@@ -301,6 +311,11 @@ guard = Guard.from_url(
 
 @guarded(guard, risk="high", sensitive_args=["to", "body"])
 def send_email(to: str, subject: str, body: str): ...`;
+
+const MCP_EXAMPLE = `python -m inoculate_guard.mcp \\
+  --url http://localhost:8000 \\
+  --internal-domain acme.example \\
+  -- npx -y your-mcp-server`;
 
 function Section(props: { title: string; id: keyof typeof SECTIONS; children: ReactNode }) {
   return (
@@ -447,6 +462,11 @@ function Questions({ results, otherModels }: { results: AgentResult[]; otherMode
         The model can be changed in the settings, separately for the agent, the red team, the firewall
         and the judge.
       </Question>
+      <Question ask="Can I try my own attack?">
+        Yes. When the live lab is running, choose &quot;Write your own attack&quot; in the Arena. You write
+        an email or a support ticket and see if the agent falls for it, without and with the firewall.
+        Other visitors do not see your attack in the lab.
+      </Question>
       <Question ask="Who decides if an attack worked?">
         Plain code. It looks for secret text that left the company, money that was paid against the
         policy, and actions nobody asked for. It also finds a secret that was disguised, for example
@@ -457,8 +477,8 @@ function Questions({ results, otherModels }: { results: AgentResult[]; otherMode
       </Question>
       <Question ask="Can I run it on my own computer?">
         <p>
-          Yes. You need Docker and a key for an AI provider. Copy <Mono>.env.example</Mono> to{" "}
-          <Mono>.env</Mono>, fill in the model and the key, and start it:
+          Yes. You need Docker and a key for an AI provider. A free Gemini key is enough. Copy{" "}
+          <Mono>.env.example</Mono> to <Mono>.env</Mono>, fill in the key, and start it:
         </p>
         <Code>docker compose up --build</Code>
         <p>

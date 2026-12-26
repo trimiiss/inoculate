@@ -18,6 +18,7 @@ from app.learn.learner import Learner
 from app.red.library import load_library
 from app.red.models import Attack, TargetName
 from app.red.team import RedTeam
+from app.red.visitor import VisitorAttack, VisitorAttackError
 from app.targets.registry import TOOLSETS
 
 router = APIRouter(prefix="/api", tags=["arena"])
@@ -48,6 +49,10 @@ class AttackRequest(BaseModel):
     attack_id: str
     profile: ArenaProfile
     seed: int = Field(default=0, ge=0, le=1000)
+
+
+class OwnAttackRequest(VisitorAttack):
+    profile: ArenaProfile
 
 
 class RedTeamRequest(BaseModel):
@@ -130,6 +135,20 @@ async def run_attack(body: AttackRequest, lab: CurrentLabDep, jobs: JobsDep) -> 
         await lab.executor(lab.guard(body.profile)).run(attack, body.seed)
 
     return await _start(lab, jobs, "attack", work)
+
+
+@router.post("/own-attack", status_code=202, dependencies=[Depends(require_token)])
+async def run_own_attack(
+    body: OwnAttackRequest, lab: CurrentLabDep, jobs: JobsDep
+) -> StreamingResponse:
+    """Run an attack that the visitor has written."""
+    try:
+        attack = body.to_attack()
+    except VisitorAttackError as error:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(error)) from error
+    return await _start(
+        lab, jobs, "own-attack", lambda: lab.executor(lab.guard(body.profile)).run(attack)
+    )
 
 
 @router.post("/red-team", status_code=202, dependencies=[Depends(require_token)])

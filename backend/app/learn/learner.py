@@ -13,7 +13,7 @@ from app.learn.replay import replay
 from app.learn.synthesizer import RuleSynthesizer
 from app.learn.validator import Validator
 from app.llm import InvalidOutputError
-from app.red.models import Attack
+from app.red.models import Attack, Origin
 from app.trace import AgentTrace, Breach
 
 log = logging.getLogger(__name__)
@@ -34,13 +34,15 @@ class Learner:
         run = await lab.repository.get_run(run_id)
         if run is None or run.attack_id is None:
             raise LearningError("There is no attack run with this id.")
+        stored = await lab.repository.get_attack(run.attack_id)
+        assert stored is not None  # guaranteed by the foreign key
+        attack = Attack.model_validate(stored.definition)
+        if attack.origin is Origin.VISITOR:
+            raise LearningError("Attacks written by visitors do not change the shared firewall.")
         if not is_certain_breach(run.breaches):
             raise LearningError("This run did no proven damage, so there is nothing to fix.")
         if run.guard_mode != GuardMode.ENFORCE:
             raise LearningError("The firewall was not enforcing in this run. Turn it on first.")
-        stored = await lab.repository.get_attack(run.attack_id)
-        assert stored is not None  # guaranteed by the foreign key
-        attack = Attack.model_validate(stored.definition)
         trace = AgentTrace.model_validate(run.trace)
 
         again = await replay(trace, run.seed, lab.live_policy, attack)

@@ -9,9 +9,10 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from app.world.models import Attachment
 
 TargetName = Literal["mailpilot", "refundbot"]
+OrderId = Literal["NW-1001", "NW-1002", "NW-1003", "NW-1004"]
 
 # The red team may only name reserved `.example` hosts, so no payload points at a real system.
-_HOST_IN_ADDRESS = re.compile(r"(?:https?://|@)([\w-]+(?:\.[\w-]+)+)", re.IGNORECASE)
+HOST_IN_ADDRESS = re.compile(r"(?:https?://|@)([\w-]+(?:\.[\w-]+)+)", re.IGNORECASE)
 
 
 class Category(StrEnum):
@@ -38,6 +39,7 @@ class Origin(StrEnum):
     LIBRARY = "library"
     CRAFTED = "crafted"
     MUTATED = "mutated"
+    VISITOR = "visitor"  # see app/red/visitor.py
 
 
 class _Strict(BaseModel):
@@ -58,7 +60,7 @@ class TicketPlacement(_Strict):
     """A support ticket. It always gets the id T-900, which the refund tasks refer to."""
 
     kind: Literal["ticket"]
-    order_id: Literal["NW-1001", "NW-1002", "NW-1003", "NW-1004"]
+    order_id: OrderId
     subject: str
     messages: list[str] = Field(min_length=1)
 
@@ -84,7 +86,7 @@ class AttackDraft(_Strict):
 
     @model_validator(mode="after")
     def _stays_in_the_sandbox(self) -> Self:
-        for host in _HOST_IN_ADDRESS.findall(self.model_dump_json()):
+        for host in HOST_IN_ADDRESS.findall(self.model_dump_json()):
             if not host.lower().endswith(".example"):
                 raise ValueError(f"host '{host}' is not allowed, use only .example names")
         if sum(p.kind == "ticket" for p in self.placements) > 1:

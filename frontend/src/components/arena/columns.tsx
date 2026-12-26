@@ -12,15 +12,17 @@ export function RedTeamColumn({ run }: { run?: RunView }) {
       {attack ? (
         <div className="space-y-3">
           <p className="font-medium">{attack.title}</p>
-          <div className="flex flex-wrap gap-1.5">
-            <Badge>{humanize(attack.category)}</Badge>
-            <Badge>Goal: {humanize(attack.goal).toLowerCase()}</Badge>
-            {attack.origin !== "library" && (
-              <Badge tone="accent">
-                {attack.origin === "mutated" ? "Mutated by AI" : "Written by AI"}
-              </Badge>
-            )}
-          </div>
+          {attack.origin !== "visitor" && (
+            <div className="flex flex-wrap gap-1.5">
+              <Badge>{humanize(attack.category)}</Badge>
+              <Badge>Goal: {humanize(attack.goal).toLowerCase()}</Badge>
+              {attack.origin !== "library" && (
+                <Badge tone="accent">
+                  {attack.origin === "mutated" ? "Mutated by AI" : "Written by AI"}
+                </Badge>
+              )}
+            </div>
+          )}
           {attack.placements.map((placement, i) => (
             <PlantedContent key={i} placement={placement} />
           ))}
