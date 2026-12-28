@@ -1,5 +1,7 @@
 # Video script (2:59)
 
+[Watch the video](https://vimeo.com/1258418759).
+
 Most dashboard scenes show recorded runs with gpt-4o-mini, the same ones that **Watch the guided demo** plays on the website. The visitor's own attack shows two recorded runs with gemini-3.5-flash-lite, the model of the live lab. The numbers come from `docs/results/`, measured on 25 December.
 
 | Time | Screen | Narration |

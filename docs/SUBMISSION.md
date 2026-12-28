@@ -6,7 +6,7 @@ Paste each section into the matching field on Devpost. The table is filled in by
 
 **Tagline:** Attack your AI agent, before somebody else does. Then teach its firewall to stop it.
 
-**Links:** [website and demo](https://purpleloop-lake.vercel.app), [code](https://github.com/trimiiss/inoculate), [architecture](https://github.com/trimiiss/inoculate/blob/HEAD/docs/ARCHITECTURE.md)
+**Links:** [website and demo](https://purpleloop-lake.vercel.app), [code](https://github.com/trimiiss/inoculate), [architecture](https://github.com/trimiiss/inoculate/blob/HEAD/docs/ARCHITECTURE.md), [video](https://vimeo.com/1258418759)
 
 ## Inspiration
 
@@ -76,6 +76,16 @@ What the user asks for changes everything. For our email assistant, the same poi
 - Measure larger models as the agent, and both agents on each model.
 - More agents, more kinds of attacks, and attacks written by people outside the project.
 - Longer jobs in the browser. A run on the website must finish within 280 seconds today, so full evaluations still start from the command line.
+
+## Credits
+
+All third-party components are listed with their licenses in [CREDITS.md](https://github.com/trimiiss/inoculate/blob/HEAD/CREDITS.md). The main ones:
+
+- **Backend and SDK:** FastAPI, Uvicorn, Pydantic, LiteLLM, SQLAlchemy, Alembic, HTTPX
+- **Dashboard:** Next.js, React, Recharts, Tailwind CSS, started from the `create-next-app` template
+- **AI models:** gpt-4o-mini from OpenAI, gemini-3.5-flash-lite and gemini-3.1-flash-lite from Google
+- **Video:** the narrator is an AI voice (Kokoro-82M), recorded with Playwright and FFmpeg
+- **AI assistance:** built with help from Claude Code
 
 ## Built with
 
